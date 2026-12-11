@@ -38,3 +38,8 @@ Thumbs.db
 project1_kio.pdf
 project1_kio.pdf.pdf
 
+
+node_modules/
+dist/
+coverage/
+*.zip
