@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 438 100" width="438" height="100" role="img">
+<title>Relayfinch</title>
+<rect width="438" height="100" rx="8" fill="#f9f3ec"/>
+<g font-family="Arial, sans-serif">
+<svg width="68" height="68" x="16" y="16" viewBox="0 0 64 60"><path fill="#e24622" d="M1 5 37 19 48 8 63 19 52 21 37 45 8 57 22 35Z"/><path fill="#982c17" d="m1 5 36 40-15-10Z"/><circle cx="48" cy="15" r="2" fill="#fff"/></svg><text x="99" y="68" font-size="52" font-weight="700" fill="#22252d">Relayfinch</text>
+
+</g>
+</svg>
