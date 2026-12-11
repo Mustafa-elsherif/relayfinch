@@ -1,5 +1,7 @@
 # Relayfinch
 
+[Open the routing playground](https://mustafa-elsherif.github.io/relayfinch/)
+
 **Trace a message from intent to queue.** A local routing lab for people designing support and sales handoffs. Try a message, compare both model scores, then inspect what the router would withhold for manual review.
 
 ![Relayfinch routing a mixed request](assets/1440.png)
