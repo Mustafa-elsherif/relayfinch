@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Relayfinch · Intent routing lab</title>
+    <meta
+      name="description"
+      content="Inspect sales, support and review decisions from a compact English intent router running in your browser."
+    />
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <div class="logo">
+          <img src="mark.svg" alt="" width="41" />Relayfinch
+        </div>
+        <nav>
+          <a href="#route" aria-current="page">Playground</a
+          ><a href="#evidence">Evaluation</a>
+        </nav>
+        <span class="small" id="state" role="status">Loading model…</span>
+      </div>
+    </header>
+    <main class="wrap">
+      <section id="route">
+        <p class="eyebrow">01 / Intent routing</p>
+        <h1>Where should this go?</h1>
+        <p>
+          Test an English customer message against the two Agent KIO queues.
+        </p>
+        <div class="desk">
+          <div class="editor">
+            <div class="bar">
+              <label for="message">Customer message</label
+              ><button id="clear" class="link">Clear</button>
+            </div>
+            <textarea
+              id="message"
+              rows="4"
+              maxlength="500"
+              spellcheck="false"
+              autocomplete="off"
+            >
+My internet keeps dropping. Can I upgrade to a faster plan?</textarea>
+            <div class="bar">
+              <span class="small" id="count"></span
+              ><button class="primary" disabled id="run">
+                Route message &nbsp; ↗
+              </button>
+            </div>
+            <h2>Try another request</h2>
+            <div id="samples">
+              <button>Billing issue</button><button>Price quote</button
+              ><button>Mixed intent</button><button>Off topic</button>
+            </div>
+          </div>
+          <article aria-live="polite">
+            <div class="bar">
+              <span class="small">Routing decision</span
+              ><span class="small" id="timer"></span>
+            </div>
+            <h2 id="decision">Waiting for input</h2>
+            <svg class="lines" viewBox="0 -12 380 106" aria-hidden="true">
+              <g fill="none" stroke-width="2">
+                <path id="l0" d="M12 46H110C160 46 145 13 195 13H363" />
+                <path id="l1" d="M12 46H110C160 46 145 79 195 79H363" />
+                <path id="l2" d="M12 46H363" />
+              </g>
+              <circle cx="12" cy="46" r="6" />
+              <circle cx="363" cy="13" r="6" />
+              <circle cx="363" cy="46" r="6" />
+              <circle cx="363" cy="79" r="6" />
+              <text x="226" y="6">SUPPORT</text>
+              <text x="226" y="39">REVIEW</text>
+              <text x="226" y="72">SALES</text>
+            </svg>
+            <p id="why">Enter a message to see its route.</p>
+            <div id="scores" hidden>
+              <div class="bar"><b id="top"></b><span id="other"></span></div>
+              <meter min="0" max="1" aria-label="Leading model score"></meter>
+              <p class="hint">
+                Model scores are uncalibrated. No request is sent.
+              </p>
+            </div>
+          </article>
+        </div>
+        <details id="batch">
+          <summary>Batch routing <span>Up to 50 messages</span></summary>
+          <label for="list"
+            >One message per line, up to 500 characters each</label
+          ><textarea
+            rows="4"
+            maxlength="25100"
+            id="list"
+            spellcheck="false"
+          ></textarea
+          ><button id="process" disabled>Route batch</button>
+          <button disabled id="export">Export JSON</button>
+          <p id="notice" role="status"></p>
+          <ol id="rows"></ol>
+        </details>
+        <details>
+          <summary>Routing policy</summary>
+          <p>
+            Support (0) handles existing service issues, even with purchase
+            interest. Sales (1) handles new purchases and quotes. Review
+            withholds a flag when domain evidence is weak or both scores fall
+            below 55%. A strong score can still be wrong.
+          </p>
+        </details>
+      </section>
+      <section id="evidence" hidden>
+        <p class="eyebrow">02 / Evaluation</p>
+        <h1>Inside the router</h1>
+        <p>
+          60 synthetic English messages, grouped in pairs. 28 for fitting, 12
+          for validation and 20 for historical comparison. No real customer
+          traffic.
+        </p>
+        <div id="metrics"></div>
+        <a href="#route">Back to playground</a>
+      </section>
+      <noscript>Enable JavaScript for local inference.</noscript>
+      <p id="failure" role="alert"></p>
+    </main>
+    <footer class="wrap">
+      Relayfinch · Research preview
+      <a href="https://github.com/Mustafa-elsherif/relayfinch"
+        >Source & methods ↗</a
+      >
+    </footer>
+  </body>
+</html>

@@ -1,208 +1,83 @@
-# KIO Intent Router
+# Relayfinch
 
-Intent router for **Agent KIO**, a customer-facing chatbot with two specialist
-agents. One customer message in, one routing flag out:
+**Trace a message from intent to queue.** A local routing lab for people designing support and sales handoffs. Try a message, compare both model scores, then inspect what the router would withhold for manual review.
 
-```
-0 = support   (problems, complaints, existing requests)
-1 = sales     (new purchases, packages, quotes)
-```
+![Relayfinch routing a mixed request](assets/1440.png)
 
-KIO uses the flag to call the selected agent. Routing picks the *workflow*;
-retrieval (RAG) then finds information inside it - a wrong route selects the
-wrong tools and the wrong knowledge base, and the answer cannot recover.
+[Mobile view](assets/390.png) · [Model and evaluation data](web/evaluation.json) · [Agent KIO study](study/REPORT.md)
 
-This repo builds the router **twice** and compares both on the same flag and the
-same test messages:
+## Using the playground
 
-1. **Traditional ML classifier** - numeric message features + an SVM / logistic
-   regression, selected by cross-validation.
-2. **Decision model** - a local open-source zero-shot model wrapped so it returns
-   a *validated structured decision* (`customer_service` / `sales`), standing in
-   for a commercial Decision API such as Jev by TypeSafe AI.
+- Route one English service request or paste up to 50 lines in Batch routing. Each request is limited to 500 characters. JSON export includes the messages, so treat downloads as sensitive.
+- Support (0) takes existing problems, including mixed requests with unresolved problems. Sales (1) takes new business. Review (null) withholds a flag. Matched cues describe feature matches, not causal explanations.
+- Compare the decisions with the expected labels under Evaluation. The two destinations preserve Agent KIO's routing contract. No agent runs and no request is sent. Use fictional messages. The app uses no storage, tracking, remote inference or API key.
 
-The specialist agents are simulated by functions that print their name - a full
-chatbot or RAG pipeline is out of scope (university course, Project 1).
-
-Full write-up: **[REPORT.md](REPORT.md)** | presentation plan:
-**[PRESENTATION_OUTLINE.md](PRESENTATION_OUTLINE.md)** | the deck:
-**[KIO_Routing_Presentation.pptx](KIO_Routing_Presentation.pptx)** (11 slides, speaker notes, 7:30)
-
----
-
-## Results (20 held-out test messages)
-
-| Metric | Traditional ML | Decision model |
-|---|---|---|
-| **Accuracy** | **0.600** | **0.950** |
-| Macro F1 | 0.583 | 0.950 |
-| Precision (sales) | 0.571 | 1.000 |
-| Recall (sales) | 0.800 | 0.900 |
-| Precision (support) | 0.667 | 0.909 |
-| Recall (support) | **0.400** | **1.000** |
-| plain / negation / mixed | 7/8, 3/8, 2/4 | 8/8, 7/8, 4/4 |
-| Latency per message (CPU) | < 0.1 ms | 546 ms |
-| Labelled examples needed | 40, curve still rising | **0** |
-
-Confusion matrices (rows = true, columns = predicted):
-
-```
-Traditional ML            Decision model
-          pred 0  pred 1            pred 0  pred 1
-true 0       4       6      true 0     10       0
-true 1       2       8      true 1      1       9
+```mermaid
+flowchart LR
+  A[Grouped English examples] --> B[CUDA training]
+  B --> C[JSON weights and vocabulary]
+  C --> D[Browser inference]
+  E[Message] --> F[TF-IDF and six domain features] --> D
+  D --> G{Domain evidence and score}
+  G --> H[Support or sales]
+  G --> I[Manual review]
 ```
 
-The two routers agree on 65% of test messages. On the 7 where they disagree the
-decision model is right 7 times and the classifier 0 - exact two-sided McNemar
-**p = 0.0156**, significant at 0.05. Across all 60 messages the decision model
-scores 0.850; the test half is the easier one, so both numbers are reported.
+## Results and failure analysis
 
-**Conclusion.** Deploy the decision model as KIO's router now: it is far more
-accurate on exactly the messages that matter (negation and mixed intent), it
-never sent a customer with a real problem to sales in our test, it needs no
-labelled data, and its structured-output wrapper makes the flag safe to use in a
-pipeline. The classifier is not broken - it is starved of data; its learning
-curve is still climbing at 40 messages. Log every live decision with its
-confidence and revisit the classifier once a few thousand real labelled messages
-exist. Caveat: 20 test messages is a small sample, so the ranking is solid but
-the exact numbers would move on a larger set.
+These are synthetic examples. The original study and test messages were visible during development. This is a historical comparison with group separation, with no independent real-world validation. Each row below uses forced decisions on the same 20 historical messages. Model size includes vocabulary and parameters. Timing is mean inference over 5,000 calls in Node 26.13.1 on Windows, excluding I/O and model loading.
 
----
+| Model | Validation macro F1 | Accuracy | Test macro F1 | Bytes | µs/message |
+|---|---:|---:|---:|---:|---:|
+| Majority (tie to support) | 0.333 | 50% | 0.333 | — | — |
+| TF-IDF logistic | 0.748 | 55% | 0.549 | 7,918 | 11.84 |
+| Signals logistic | 1.000 | 85% | 0.850 | 228 | 3.83 |
+| Hybrid logistic | 1.000 | 85% | 0.850 | 8,089 | 12.25 |
+| Hybrid MLP | 1.000 | 95% | 0.950 | 33,048 | 20.70 |
 
-## Dataset
+The compact neural model won on validation log loss among tied models. The signals-only model is a faster alternative. All four fit static hosting. The earlier study reported 60% accuracy for a polynomial SVM and 95% for zero-shot BART on the same split, with different training budgets. The original BART dependency (~1.6 GB) would make a browser demo expensive to load.
 
-`data/messages.csv` - 60 synthetic English messages (`id, message, label, split`),
-30 support + 30 sales, written as 30 **intent groups** of one base message plus a
-paraphrase. Categories: 24 plain, 20 negation, 16 mixed intent. Split 40 train /
-20 test, class-balanced, split **at group level** so paraphrases never straddle
-the split. Seed 42. `data/message_groups.csv` carries the group, category and
-variant of every message.
+**Hybrid MLP** has weighted F1 0.950 and Brier score 0.0802. The scores are uncalibrated. The sample is too small for reliable probability calibration.
 
-Labeling guideline, agreed before any model was run: support = a problem or an
-existing service; sales = a new purchase with no unresolved problem; **a message
-mixing an unresolved problem with purchase interest is support.**
+| Actual | Predicted support | Predicted sales | Precision | Recall |
+|---|---:|---:|---:|---:|
+| Support | 10 | 0 | 0.909 | 1.000 |
+| Sales | 1 | 9 | 1.000 | 0.900 |
 
----
+The review policy routed 17/20 at 0.55 with 1/17 wrong. At 0.95 it routed 14/20 with 1/14 wrong. Raising the threshold did not fix the confident mistake on #43, a negated complaint followed by purchase interest. The [separate synthetic probes](data/probes.json) include six supported cases (five correct routes, one typo sent to review) and nine ambiguous or unsupported cases (all withheld). Keyword overlap can still allow unrelated requests through. Never use the scores alone to dispatch live tickets.
 
-## Setup
+## Reproduce the experiment
 
-Windows, PowerShell. Python 3.12 with `torch`, `transformers`, `scikit-learn`,
-`pandas`, `matplotlib`, `seaborn`, `scipy`, `joblib`:
+[Original data](study/data/) contains 30 author-written paraphrase pairs, equally divided between classes, with no exact case-normalized duplicates. The messages describe hypothetical services and contain no identified customers. Treating each pair as one group prevents its variants crossing splits. Similar themes can recur. Training checks IDs, class counts, normalized uniqueness and group separation. Six original training groups (S04, S11, S14, L03, L09, L14) are reserved for validation, leaving 28 fit, 12 validation and 20 historical test rows. The additional probes are synthetic, eight for validation and fifteen for testing. No external training corpus is used.
+
+Use Python 3.12 with a CUDA 12.8 compatible NVIDIA environment. With uv installed, from a fresh checkout on Windows run
 
 ```powershell
-python -m venv venv
-.\venv\Scripts\python.exe -m pip install torch transformers scikit-learn pandas matplotlib seaborn python-pptx
+uv venv --python 3.12
+uv pip install torch==2.11.0+cu128 --index-url https://download.pytorch.org/whl/cu128
+.venv\Scripts\python train.py
 ```
 
-The decision model needs **`facebook/bart-large-mnli`** (~1.6 GB, MIT licensed) in
-the local HuggingFace cache. It is downloaded once:
+Training requires CUDA and stops if unavailable. On the RTX 4060 Laptop GPU, full-batch float32 fits easily. Seed 42, Adam, binary cross-entropy, validation early stopping and a maximum of 200 epochs. Node builds the training-only vocabulary and computes the same features as the browser. The six indicators capture issues, existing service, commercial interest, product context and two combinations. The MLP adds eight tanh units. Candidates rank by validation macro F1 then log loss. The review cutoff maximizes accepted count minus four times incorrect accepts on validation including unsupported probes. Ties favor the lower cutoff. A domain check runs separately. See [training](train.py), [selection](scripts/evaluate.js) and [inference](web/router.js). Training regenerates the two web JSON files. Timing and floating-point results can vary.
 
-```powershell
-.\venv\Scripts\python.exe -c "from transformers import pipeline; pipeline('zero-shot-classification', model='facebook/bart-large-mnli')"
+The preserved [course report](study/REPORT.md), [slides](study/KIO_Routing_Presentation.pptx), [outline](study/PRESENTATION_OUTLINE.md), source and recorded results form a separate historical experiment under `study/`. Its commands assume that working directory and its own environment. Only load locally regenerated model files. Its optional third-party weights retain their original license.
+
+## Run and verify
+
+Use Node.js 22.13+ or 24 LTS with npm. The application has no runtime packages.
+
+```sh
+npm ci --ignore-scripts
+npm run check
+npm test
+npm run build
+npm run serve
 ```
 
-After that every run is offline (`HF_HUB_OFFLINE=1`), CPU-only, with no API key.
-The cache and the trained classifier are **not** committed - both are regenerated
-by the commands below.
+Visit http://127.0.0.1:4173/ in a current browser. To test the production build, run `npm run browser` in another terminal. Windows uses installed Edge. On Linux or macOS install Chromium first with `npx playwright install --with-deps chromium`. Set `APP_URL` to exercise a hosted copy. The Playwright suite includes axe checks and widths of 360, 390, 768, 1024 and 1440 pixels.
 
-## Running
+Actions checks each push and pull request. A successful check on main publishes only `dist/` to GitHub Pages. Select GitHub Actions as the Pages source for a fork. All asset paths are relative. A static host can serve the same directory over HTTP. The host receives ordinary asset requests and can log connection metadata.
 
-Run in this order; each script is standalone and writes its outputs to `results/`.
+## License and maintenance
 
-```powershell
-$py = ".\venv\Scripts\python.exe"
-
-& $py src\generate_dataset.py    # data/messages.csv, data/message_groups.csv   (seconds)
-& $py src\train_classifier.py    # approach 1: 45-config CV search + test        (~1 min)
-$env:HF_HUB_OFFLINE = "1"
-& $py src\decision_model.py      # approach 2: 4 instruction variants x 60 msgs  (~3 min, CPU)
-& $py src\compare.py             # comparison, McNemar, learning curve           (~1 min)
-& $py src\agents.py              # end-to-end demo through both routers
-& $py src\build_presentation.py  # KIO_Routing_Presentation.pptx                 (seconds)
-```
-
-`build_presentation.py` needs `python-pptx`. It re-checks every number that
-appears on a slide against `results/*.json` and refuses to build if one drifted.
-
-`src/agents.py` also routes a single message:
-
-```powershell
-& $py src\agents.py "my bill is wrong but I also want a faster plan"
-```
-
-### Loading the trained router from your own code
-
-The saved pipeline's first step is `features.HandcraftedFeatures`, so unpickling
-it runs `import features`. Use `common.load_router()`, which puts `src/` on
-`sys.path` first (resolved from the package, not from the working directory), and
-the model loads from any directory:
-
-```python
-import sys
-sys.path.insert(0, r"D:\year3\kio_project\src")
-from common import load_router
-
-router = load_router()
-router.predict(["my bill is wrong"])     # -> array([0])
-```
-
-A bare `joblib.load("models/ml_router.joblib")` raises
-`ModuleNotFoundError: No module named 'features'` unless `src/` is already
-importable.
-
-## Repository layout
-
-```
-data/      messages.csv, message_groups.csv
-src/       common.py              shared paths, metrics, plot styling
-           features.py            the 11 hand-crafted numeric features
-           generate_dataset.py    builds the 60-message dataset
-           train_classifier.py    approach 1 - TF-IDF / hand features + SVM / logreg
-           decision_model.py      approach 2 - zero-shot + structured-output wrapper
-           compare.py             comparative analysis and figures
-           agents.py              simulated specialist agents + routing demo
-           build_presentation.py  renders the .pptx deck from the outline
-results/   metrics (JSON), per-message predictions and errors (CSV), figures (PNG)
-REPORT.md                method, features, settings, results, error analysis, recommendation
-PRESENTATION_OUTLINE.md  8-minute, 3-student presentation plan
-KIO_Routing_Presentation.pptx   the built deck: 11 slides, figures, speaker notes
-```
-
-### Key result files
-
-| File | What it holds |
-|---|---|
-| `results/comparison_table.csv` | the head-to-head metrics table |
-| `results/comparison_summary.json` | both approaches, McNemar test, agreement |
-| `results/ml_cv_results.csv` | all 50 cross-validated ML configurations |
-| `results/ml_feature_importance.csv` | permutation importance of the 11 features |
-| `results/zeroshot_config_selection.csv` | instruction variant x threshold search |
-| `results/*_errors.csv` | every misrouted message, per approach |
-| `results/ml_decision_boundary_lexicon.png` | the classifier's boundary on readable axes |
-| `results/ml_learning_curve.png` | how much labelled data the classifier still needs |
-
----
-
-## Method notes
-
-* **No leakage.** Model selection, instruction wording and the decision threshold
-  were all chosen on the 40 training messages only. The 20 test messages were
-  scored once, after selection.
-* **Grouped cross-validation.** Paraphrase pairs are a CV group, so a model is
-  never validated on the near-duplicate of a message it trained on.
-* **Output validation.** Every decision-model answer is parsed into
-  `{"decision", "confidence", "scores"}` and schema-checked; 0 of 60 failed. An
-  abstention band of +/-0.05 around the threshold falls back to support, the safe
-  default.
-* **Every number here comes from a run that was actually executed**, including the
-  ones that are unflattering to the trained classifier.
-
-## Licenses and sources
-
-* `facebook/bart-large-mnli` - **MIT** (model weights); MultiNLI corpus under its
-  own permissive terms. See the model card.
-* Yin, Hay & Roth (2019), *Benchmarking Zero-shot Text Classification* - the
-  NLI-as-zero-shot-classification method.
-* scikit-learn 1.9.1, transformers 5.20.1, torch 2.14.1+cpu, pandas 3.0.6.
-* Project brief: *Project 1 - Routing for Agent KIO*.
+[MIT](LICENSE) · Maintained by [Mustafa ElSherif](https://github.com/Mustafa-elsherif).
